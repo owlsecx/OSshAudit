@@ -1,0 +1,13 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OSshAudit
+Comment=SSH configuration & exposure auditor (sshd_config, host keys, authorized_keys)
+Exec=OSshAudit
+Icon=/usr/share/icons/Owl.png
+Terminal=true
+Categories=ONet;
+Keywords=OSshAudit;owlsec;security;ssh;sshd;hardening;audit;authorized_keys;
+StartupNotify=true

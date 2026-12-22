@@ -8,7 +8,7 @@ version = "1.0"
 description = "Defensive, read-only SSH configuration and exposure auditor — parses sshd_config with Include globs and Match blocks, runs 40+ hardening checks, inventories host keys and authorized_keys, probes SSH banners without authentication, with baseline diffs and TXT/MD/JSON/CSV export"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "GPL-3.0" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "khaled.s.haddad" }]
 keywords = ['ssh', 'sshd', 'hardening', 'audit', 'configuration', 'owlsec']
 classifiers = [

@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .presence import path_exists
 from .deps import Any, Dict, List, Optional, Path, pwd, re, stat
 from .config import CONFIG
 from .finding_model import finding
@@ -37,7 +38,7 @@ def inventory_host_keys(ssh_dir: Optional[str] = None,
             candidates.setdefault(str(p), p)
     except Exception:
         pass
-    if not d.exists():
+    if not path_exists(d):
         res["findings"].append(finding("hostkeys", "dir-missing", "info",
                                        f"{d} does not exist", "OpenSSH server may not be installed.",
                                        "", str(d)))
@@ -55,9 +56,9 @@ def _inspect_host_key(priv: Path, fnd: List[Dict[str, str]]) -> Dict[str, Any]:
     pub = Path(str(priv) + ".pub")
     k: Dict[str, Any] = {"private": str(priv), "public": str(pub), "type": "?", "family": "?",
                          "bits": 0, "fp": "", "strength": "unknown", "priv_mode": "",
-                         "priv_owner": "", "pub_exists": pub.exists(), "priv_exists": priv.exists()}
+                         "priv_owner": "", "pub_exists": path_exists(pub), "priv_exists": path_exists(priv)}
     parsed = None
-    if pub.exists():
+    if path_exists(pub):
         txt, e = _read_text(pub)
         if txt:
             parsed = parse_pubkey_line(txt.strip().splitlines()[0] if txt.strip() else "")
@@ -65,7 +66,7 @@ def _inspect_host_key(priv: Path, fnd: List[Dict[str, str]]) -> Dict[str, Any]:
         k.update({"type": parsed["type"], "family": parsed["family"], "bits": parsed["bits"],
                   "fp": parsed["fp"], "strength": parsed["strength"]})
     else:
-        kg = ssh_keygen_info(pub if pub.exists() else priv)
+        kg = ssh_keygen_info(pub if path_exists(pub) else priv)
         if kg:
             k.update({"family": kg["family"], "bits": kg["bits"], "fp": kg["fp"]})
             k["strength"] = _strength_for(kg["family"], kg["bits"])

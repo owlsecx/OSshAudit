@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .presence import path_is_dir, path_is_file
 from .deps import Any, Dict, List, Optional, Path, Tuple, os, pwd, re, stat
 from .config import CONFIG, is_root
 from .finding_model import finding
@@ -78,7 +79,7 @@ def _perm_issues(path: Path, owner_uid: int, label: str, strict_bits: int) -> Li
         out.append(finding("authkeys", "perm-loose", "medium",
                            f"{label} permissions too open ({oct(mode)})",
                            "Group-writable SSH paths let group members add keys.",
-                           f"chmod {'700' if path.is_dir() else '600'} {path}", str(path)))
+                           f"chmod {'700' if path_is_dir(path) else '600'} {path}", str(path)))
     if owner_uid >= 0 and st.st_uid not in (owner_uid, 0):
         out.append(finding("authkeys", "perm-owner", "high",
                            f"{label} owned by another user ({_owner_name(st.st_uid)})",
@@ -111,7 +112,7 @@ def audit_authorized_keys(all_users: Optional[bool] = None,
     denied = 0
     for acct, path in targets:
         try:
-            exists = path.is_file()
+            exists = path_is_file(path)
         except PermissionError:
             denied += 1
             continue

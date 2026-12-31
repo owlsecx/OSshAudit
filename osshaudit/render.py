@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .accepted import accepted_text
 from .deps import Any, Dict, List, os
 from .audit import _GRADE_COLOR, compute_score
 from .constants import __version__
@@ -146,6 +147,7 @@ def render_report(report: Dict[str, Any], verbose: bool = True, show_pass: bool 
             warn(f"Could not render {name}: {e}")
     render_findings(report["findings"], show_pass=show_pass, verbose=verbose)
     render_score(report)
+    print(accepted_text(report), end="")
 
 def top_actions(report: Dict[str, Any], n: int = 5) -> List[Dict[str, str]]:
     fs = [f for f in report["findings"] if f["severity"] in ("critical", "high", "medium") and f.get("fix")]

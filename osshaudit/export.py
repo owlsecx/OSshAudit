@@ -1,6 +1,9 @@
 
 
 from __future__ import annotations
+from .accepted import accepted_text
+from .html_report import report_to_html
+from .presence import path_exists, path_is_dir
 from .deps import Any, Dict, List, Path, csv, datetime, io, json, os, re, subprocess, sys, textwrap
 from .config import CONFIG, _APP_DIR
 from .constants import __author__, __version__, __website__
@@ -61,7 +64,7 @@ def report_to_txt(report: Dict[str, Any]) -> str:
     if "sshd" in mods:
         w("\n--- Suggested sshd drop-in " + "-" * 45 + "\n")
         w(remediation_snippet([f for f in report["findings"] if f.get("module") == "sshd"]))
-    return out.getvalue()
+    return out.getvalue() + accepted_text(report)
 
 def report_to_md(report: Dict[str, Any]) -> str:
     sc = report.get("score", {})
@@ -109,7 +112,7 @@ def report_to_md(report: Dict[str, Any]) -> str:
         L += ["", "## Suggested sshd drop-in", "", "```",
               remediation_snippet([f for f in report["findings"] if f.get("module") == "sshd"]).rstrip(),
               "```"]
-    return "\n".join(L) + "\n"
+    return "\n".join(L) + "\n" + accepted_text(report, "md")
 
 def _md(s: str) -> str:
     return str(s).replace("|", "\\|").replace("\n", " ")
@@ -129,7 +132,9 @@ def report_to_json(report: Dict[str, Any]) -> str:
     return json.dumps(report, indent=2, default=str, ensure_ascii=False)
 
 _FORMATS = {"txt": (report_to_txt, ".txt"), "md": (report_to_md, ".md"),
-            "json": (report_to_json, ".json"), "csv": (report_to_csv, ".csv")}
+            "json": (report_to_json, ".json"), "csv": (report_to_csv, ".csv"),
+    "html": (report_to_html, ".html"),
+}
 
 def _safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", s or "report")[:60]
@@ -168,7 +173,7 @@ def offer_save(result: str, default_name: str, ask_first: bool = True) -> None:
             if not custom:
                 err("No path entered."); return
             custom_p = Path(custom).expanduser()
-            if custom_p.suffix and not custom_p.is_dir():
+            if custom_p.suffix and not path_is_dir(custom_p):
                 _write_file(custom_p, result)
                 return
             base_dir = custom_p
@@ -178,7 +183,7 @@ def offer_save(result: str, default_name: str, ask_first: bool = True) -> None:
         fname_r = input(color(f"  [»] Filename [{default_name}]: ", C.CYAN)).strip()
         fname   = fname_r if fname_r else default_name
         target  = base_dir / fname
-        if target.exists():
+        if path_exists(target):
             ow = input(color(f"  [!] File exists: {target}. Overwrite? [y/N]: ", C.ORANGE)).strip().lower()
             if ow != "y":
                 info("Save cancelled.")
@@ -199,28 +204,6 @@ def _write_file(target: Path, result: str) -> bool:
     except OSError as e:
         err(f"OS error saving file: {e}")
     return False
-
-def offer_export(reports: List[Dict[str, Any]], label: str = "") -> None:
-    """Format picker → save chooser."""
-    if not reports:
-        return
-    print()
-    if input(color("  [»] Export report? [y/N]: ", C.YELLOW)).strip().lower() != "y":
-        return
-    print()
-    print(f"  {color('[1]', C.GREEN)}  TXT")
-    print(f"  {color('[2]', C.GREEN)}  CSV")
-    print(f"  {color('[3]', C.GREEN)}  JSON")
-    fmt = input(color("  [»] Format [1]: ", C.CYAN)).strip() or "1"
-    ts = datetime.now().strftime("%Y%m%d-%H%M%S")
-    base = f"oheaders-{label or _safe_name(reports[0].get('final_url') or reports[0]['url'])}-{ts}"
-    if fmt == "2":
-        data, ext = report_to_csv(reports), ".csv"
-    elif fmt == "3":
-        data, ext = report_to_json(reports), ".json"
-    else:
-        data, ext = report_to_txt(reports), ".txt"
-    offer_save(data, base + ext, ask_first=False)
 
 def offer_clipboard(result: str) -> None:
     if not CONFIG.get("clipboard", True):
@@ -272,8 +255,9 @@ def offer_export(report: Dict[str, Any], label: str = "") -> None:
             print(f"  {color('[2]', C.GREEN)}  Markdown")
             print(f"  {color('[3]', C.GREEN)}  JSON")
             print(f"  {color('[4]', C.GREEN)}  CSV")
+            print(f"  {color('[5]', C.GREEN)}  HTML")
             fmt = input(color("  [»] Format [1]: ", C.CYAN)).strip() or "1"
-            key = {"1": "txt", "2": "md", "3": "json", "4": "csv"}.get(fmt, "txt")
+            key = {"1": "txt", "2": "md", "3": "json", "4": "csv", "5": "html"}.get(fmt, "txt")
             fn, ext = _FORMATS[key]
             ts = datetime.now().strftime("%Y%m%d-%H%M%S")
             base = f"osshaudit-{label or _safe_name(report.get('host', ''))}-{ts}"

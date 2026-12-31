@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .presence import path_exists
 from .deps import Any, Dict, List, Optional, Path, re
 from .config import CONFIG
 from .constants import __version__, __website__
@@ -428,7 +429,7 @@ def check_logging(cfg: SshdConfig) -> List[Dict[str, str]]:
                            "Create /etc/issue.net and set 'Banner /etc/issue.net'.", _ev(cfg, "Banner")))
     else:
         bp = Path(b)
-        if not bp.exists():
+        if not path_exists(bp):
             out.append(finding("logging", "banner", "low", f"Banner file missing ({b})", "",
                                "Create the banner file or fix the path.", _ev(cfg, "Banner")))
         else:

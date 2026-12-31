@@ -1,6 +1,12 @@
 
 
 from __future__ import annotations
+from .compare import DIFF_FORMATS, compare_reports, read_report, render_comparison
+from .accepted import accepted_text
+from .presence import denied_notes
+from .accepted import load_accepted
+from .accepted import apply_accepted
+from .presence import path_is_file
 from .deps import Any, Dict, List, Path, datetime
 from .audit import add_module, new_report, run_audit
 from .banner_probe import _VERSION_RISKS, probe_banner
@@ -27,6 +33,18 @@ def _root_hint() -> None:
     if not is_root():
         hint("Tip: run with sudo for complete results (other users' keys, host private keys).")
 
+def _without_accepted(rep: Dict[str, Any]) -> Dict[str, Any]:
+    """Leave out what the list of the settings accepts, and say what could not be read."""
+    if CONFIG.get("accept_file"):
+        try:
+            rep = apply_accepted(rep, load_accepted(CONFIG["accept_file"]))
+        except (OSError, ValueError) as e:
+            err("Accepted list not used: " + str(e))
+    for note in denied_notes():
+        warn(note)
+    return rep
+
+
 def module_full() -> None:
     print_header("Full Local SSH Audit")
     _root_hint()
@@ -35,10 +53,11 @@ def module_full() -> None:
         host = ask("Host", "127.0.0.1")
     port = _ask_port() if host else None
     mods = ["sshd", "hostkeys", "authkeys", "client", "listen"] + (["banner"] if host else [])
-    rep = run_audit(mods, banner_host=host or None, port=port)
+    rep = _without_accepted(run_audit(mods, banner_host=host or None, port=port))
     _remember(rep)
     render_report(rep, verbose=True)
     _actions(rep)
+    print(accepted_text(rep), end="")
     offer_export(rep, "full")
 
 def _actions(rep: Dict[str, Any]) -> None:
@@ -63,7 +82,7 @@ def _ask_port() -> int:
 def module_sshd() -> None:
     print_header("sshd_config Hardening Audit")
     path = ask("sshd_config path", CONFIG["sshd_config"])
-    rep = run_audit(["sshd"], sshd_path=path)
+    rep = _without_accepted(run_audit(["sshd"], sshd_path=path))
     _remember(rep)
     mod = rep["modules"]["sshd"]
     if not mod.get("loaded"):
@@ -80,16 +99,18 @@ def module_sshd() -> None:
         for ln in snip.splitlines():
             print("  │ " + color(ln, C.GREEN if not ln.startswith("#") else C.DIM))
         offer_save(snip, "00-osshaudit-hardening.conf")
+    print(accepted_text(rep), end="")
     offer_export(rep, "sshd")
 
 def module_hostkeys() -> None:
     print_header("Host Key Inventory")
     _root_hint()
-    rep = run_audit(["hostkeys"])
+    rep = _without_accepted(run_audit(["hostkeys"]))
     _remember(rep)
     render_hostkeys(rep["modules"]["hostkeys"])
     render_findings(rep["findings"])
     render_score(rep)
+    print(accepted_text(rep), end="")
     offer_export(rep, "hostkeys")
 
 def module_authkeys() -> None:
@@ -97,14 +118,15 @@ def module_authkeys() -> None:
     _root_hint()
     extra = ask("Extra authorized_keys file to include (blank = none)", "")
     extra_l = [extra] if extra else None
-    if extra and not Path(extra).expanduser().is_file():
+    if extra and not path_is_file(Path(extra).expanduser()):
         warn(f"{extra} not found — ignoring.")
         extra_l = None
-    rep = run_audit(["authkeys"], extra_keys=extra_l)
+    rep = _without_accepted(run_audit(["authkeys"], extra_keys=extra_l))
     _remember(rep)
     render_authkeys(rep["modules"]["authkeys"])
     render_findings(rep["findings"])
     render_score(rep)
+    print(accepted_text(rep), end="")
     offer_export(rep, "authkeys")
 
 def module_client() -> None:
@@ -113,11 +135,12 @@ def module_client() -> None:
     extra = ask("Additional client config file (blank = none)", "")
     if extra:
         paths.append(extra)
-    rep = run_audit(["client"], client_paths=paths)
+    rep = _without_accepted(run_audit(["client"], client_paths=paths))
     _remember(rep)
     render_client(rep["modules"]["client"])
     render_findings(rep["findings"])
     render_score(rep)
+    print(accepted_text(rep), end="")
     offer_export(rep, "client")
 
 def module_banner() -> None:
@@ -143,11 +166,12 @@ def module_banner() -> None:
         render_banner(res)
     _remember(rep)
     render_findings(rep["findings"])
+    print(accepted_text(rep), end="")
     offer_export(rep, "banner")
 
 def module_listen() -> None:
     print_header("Listening SSH Sockets")
-    rep = run_audit(["listen"])
+    rep = _without_accepted(run_audit(["listen"]))
     _remember(rep)
     mod = rep["modules"]["listen"]
     render_listen(mod)
@@ -162,6 +186,7 @@ def module_listen() -> None:
             res = probe_banner(addr, s["port"])
             render_banner(res)
             render_findings(res["findings"], title="Banner findings")
+    print(accepted_text(rep), end="")
     offer_export(rep, "listen")
 
 def module_baseline() -> None:
@@ -189,7 +214,7 @@ def module_baseline() -> None:
         if not rep:
             warn("No report in this session yet."); return
     else:
-        rep = run_audit(["sshd", "hostkeys", "authkeys", "client", "listen"])
+        rep = _without_accepted(run_audit(["sshd", "hostkeys", "authkeys", "client", "listen"]))
         _remember(rep)
     if ch in ("1", "3"):
         path = ask("Baseline path", str(default_baseline_path()))
@@ -216,6 +241,23 @@ def module_export_last() -> None:
     for ln in summary_text(rep).splitlines():
         print("  │ " + ln)
     offer_export(rep)
+
+def module_compare() -> None:
+    print_header("Compare two reports")
+    info("Two JSON reports of OSshAudit; a line that only moved is no difference.")
+    old = ask("Older report")
+    new = ask("Newer report") if old else ""
+    if not new:
+        err("No path entered.")
+        return
+    try:
+        diff = compare_reports(read_report(old), read_report(new))
+    except (OSError, ValueError) as e:
+        err(str(e))
+        return
+    render_comparison(diff)
+    offer_save(DIFF_FORMATS["html"](diff), "osshaudit-comparison.html")
+
 
 def module_settings() -> None:
     while True:

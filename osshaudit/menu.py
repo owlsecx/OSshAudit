@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .interactive import module_compare
 from .deps import sys, time
 from .constants import __website__
 from .interactive import module_about, module_authkeys, module_banner, module_baseline, module_client, module_export_last, module_full, module_hostkeys, module_listen, module_settings, module_sshd
@@ -20,6 +21,7 @@ _MENU_ITEMS = [
     ("7",  C.MAGENTA, "Listening Sockets",   "ss / netstat / /proc/net"),
     ("8",  C.MAGENTA, "Baseline / Diff",     "snapshot & detect drift"),
     ("9",  C.BLUE,    "Export Last Report",  "TXT / Markdown / JSON / CSV"),
+    ("C",  C.CYAN,    "Compare Reports",     "what is new, what was resolved"),
     ("S",  C.YELLOW,  "Settings",            "paths, timeout, RSA minimum ..."),
     ("A",  C.YELLOW,  "About",               "version & scoring model"),
     ("X",  C.RED,     "Exit",                ""),
@@ -28,7 +30,7 @@ _MENU_ITEMS = [
 _DISPATCH = {
     "1": module_full, "2": module_sshd, "3": module_hostkeys, "4": module_authkeys,
     "5": module_client, "6": module_banner, "7": module_listen, "8": module_baseline,
-    "9": module_export_last, "S": module_settings, "A": module_about,
+    "9": module_export_last, "C": module_compare, "S": module_settings, "A": module_about,
 }
 
 def main_menu() -> None:

@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .presence import path_exists
 from .deps import Any, Dict, Path, json, os
 from .ui import err
 
@@ -13,6 +14,7 @@ _CONFIG_FILE  = _APP_DIR / "config.json"
 _BASELINE_DIR = _APP_DIR / "baselines"
 
 _DEFAULT_CONFIG: Dict[str, Any] = {
+    "accept_file":      "",
     "sshd_config":    "/etc/ssh/sshd_config",
     "ssh_config":     "/etc/ssh/ssh_config",
     "ssh_dir":        "/etc/ssh",
@@ -28,7 +30,7 @@ _DEFAULT_CONFIG: Dict[str, Any] = {
 def load_config() -> Dict[str, Any]:
     cfg = dict(_DEFAULT_CONFIG)
     try:
-        if _CONFIG_FILE.exists():
+        if path_exists(_CONFIG_FILE):
             with open(_CONFIG_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):

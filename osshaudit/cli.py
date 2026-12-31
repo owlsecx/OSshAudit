@@ -1,6 +1,14 @@
 
 
 from __future__ import annotations
+from .recognise import why_unknown
+from .presence import denied_notes
+from .compare import show_diff
+from .compare import read_report
+from .compare import compare_reports
+from .accepted import apply_accepted
+from .accepted import load_accepted
+from .presence import path_exists
 from .deps import List, Optional, Path, argparse, json, sys
 from .audit import run_audit
 from .baseline import diff_baseline, diff_to_text, load_baseline, save_baseline
@@ -76,8 +84,10 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--save-baseline", nargs="?", const="", metavar="FILE",
                    help="save baseline snapshot (default ~/OSshAudit/baselines)")
     b.add_argument("--diff", metavar="FILE", help="compare against baseline FILE")
-    b.add_argument("--fail-on-regression", action="store_true", help="exit 2 if diff regresses")
+    b.add_argument("--fail-on-regression", action="store_true", help="exit 2 if --diff regresses or --compare has a new finding")
     b.add_argument("--min-grade", choices=list("ABCDEF"), help="exit 2 if grade below")
+    b.add_argument("--accept", metavar="FILE", help="JSON list of accepted findings (see the README)")
+    b.add_argument("--compare", nargs=2, metavar=("OLD.json", "NEW.json"), help="compare two saved reports")
     ap.add_argument("--version", "-V", action="version",
                     version=f"OSshAudit {__version__} — Professional Edition ({__website__})")
     return ap
@@ -94,6 +104,15 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     if args.port is not None and not 0 < args.port < 65536:
         print("[ERROR] --port must be 1–65535", file=sys.stderr)
         return 1
+    fmt = "json" if args.json else (args.format or "")
+    if args.compare:
+        ext = Path(args.output or "").suffix.lower().lstrip(".")
+        try:
+            diff = compare_reports(*(read_report(p) for p in args.compare))
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+        return show_diff(diff, fmt or (ext if ext in _FORMATS else "txt"), args.output, "low" if args.fail_on_regression else "none", _emit)
     mods: List[str] = []
     if args.all:
         mods = ["sshd", "hostkeys", "authkeys", "client", "listen"]
@@ -117,12 +136,26 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
             ap.print_help()
             return 0
     sshd_path = args.config or None
-    if sshd_path and not Path(sshd_path).expanduser().exists():
-        print(f"[!] sshd_config not found: {sshd_path}", file=sys.stderr)
-    fmt = "json" if args.json else (args.format or "")
+    if sshd_path and not path_exists(Path(sshd_path).expanduser()):
+        print(f"[ERROR] sshd_config not found: {sshd_path}", file=sys.stderr)
+        return 1
+    if sshd_path and why_unknown(Path(sshd_path).expanduser()):
+        print(f"[ERROR] not graded: {sshd_path} ({why_unknown(Path(sshd_path).expanduser())})", file=sys.stderr)
+        return 1
+    accepted = []
+    if args.accept or CONFIG.get("accept_file"):
+        try:
+            accepted = load_accepted(args.accept or CONFIG["accept_file"])
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
     quiet = bool(fmt) or args.summary or not sys.stdout.isatty()
     rep = run_audit(mods, sshd_path=sshd_path, banner_host=args.banner, port=args.port,
                     client_paths=args.client_config, extra_keys=args.auth_file, quiet=quiet)
+    if accepted:
+        rep = apply_accepted(rep, accepted)
+    for note in denied_notes():
+        print(f"[!] {note}", file=sys.stderr)
     rc = 0
     if fmt:
         rc = _emit(_FORMATS[fmt][0](rep), args.output)

@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .presence import path_entries, path_is_dir, path_is_file
 from .deps import Any, Dict, List, Optional, Path, base64, os, re, stat, struct
 from .authorized_keys import _perm_issues
 from .config import CONFIG
@@ -144,11 +145,11 @@ def _audit_identities(fnd: List[Dict[str, str]]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     d = Path.home() / ".ssh"
     try:
-        files = sorted(d.iterdir()) if d.is_dir() else []
+        files = sorted(path_entries(d)) if path_is_dir(d) else []
     except OSError:
         files = []
     for p in files:
-        if p.suffix == ".pub" or not p.is_file() or p.name in (
+        if p.suffix == ".pub" or not path_is_file(p) or p.name in (
                 "config", "known_hosts", "known_hosts.old", "authorized_keys", "authorized_keys2"):
             continue
         head, _e = _read_text(p)
